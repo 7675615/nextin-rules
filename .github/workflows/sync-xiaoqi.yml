@@ -1,0 +1,124 @@
+name: Sync XiaoQi for Nextin
+
+on:
+  schedule:
+    # 每天北京时间 04:00 (UTC 20:00) 自动同步更新
+    - cron: '0 20 * * *'
+  workflow_dispatch: # 支持随时在网页上点 "Run workflow" 手动立即运行
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch and clean xiaoqi.sgmodule for Nextin
+        run: |
+          python3 - <<'EOF'
+          import urllib.request
+          import ipaddress
+          from datetime import datetime, timezone, timedelta
+
+          URL = "https://raw.githubusercontent.com/SherryBX/XiaoQi-sgmodule/main/xiaoqi.sgmodule"
+          ALLOWED_RULE_TYPES = {
+              "DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD",
+              "DOMAIN-WILDCARD", "IP-CIDR", "IP-CIDR6"
+          }
+          ALLOWED_SECTIONS = {"[Rule]", "[URL Rewrite]", "[Map Local]", "[Script]", "[MITM]"}
+
+          req = urllib.request.Request(URL, headers={"User-Agent": "Nextin-Sync/1.0"})
+          raw_text = urllib.request.urlopen(req, timeout=30).read().decode("utf-8", errors="replace")
+
+          def clean_rule(line: str):
+              parts = [p.strip() for p in line.split(",")]
+              if len(parts) < 3:
+                  return None
+              rtype, val, target = parts[0], parts[1].strip("\"'"), parts[2]
+              if rtype not in ALLOWED_RULE_TYPES or target not in ("DIRECT", "REJECT"):
+                  return None
+              if not val or " " in val:
+                  return None
+              if rtype in ("IP-CIDR", "IP-CIDR6"):
+                  try:
+                      ipaddress.ip_network(val, strict=False)
+                  except ValueError:
+                      return None
+                  return f"{rtype},{val},{target},no-resolve"
+              return f"{rtype},{val},{target}"
+
+          now_cst = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M CST")
+
+          full_lines = [
+              "#!name=小七去广告 (Nextin兼容完整版)",
+              f"#!desc=自动同步自 SherryBX/XiaoQi-sgmodule 并清理不兼容语法 | 更新时间: {now_cst}",
+          ]
+          lite_lines = [
+              "#!name=小七去广告 (Nextin纯重写轻量版)",
+              f"#!desc=自动同步自 SherryBX/XiaoQi-sgmodule (纯重写+脚本+MITM，省内存) | 更新时间: {now_cst}",
+          ]
+
+          cur = None
+          seen_rules = set()
+          stats = {"rules": 0, "url_rewrite": 0, "map_local": 0, "script": 0}
+
+          for raw in raw_text.splitlines():
+              s = raw.strip()
+              if not s or s.startswith("#"):
+                  continue
+              if s.startswith("[") and s.endswith("]"):
+                  cur = s
+                  if cur in ALLOWED_SECTIONS:
+                      full_lines.extend(["", cur])
+                      if cur != "[Rule]":
+                          lite_lines.extend(["", cur])
+                  continue
+              if cur not in ALLOWED_SECTIONS:
+                  continue
+
+              if cur == "[Rule]":
+                  cleaned = clean_rule(s)
+                  if cleaned and cleaned not in seen_rules:
+                      seen_rules.add(cleaned)
+                      full_lines.append(cleaned)
+                      stats["rules"] += 1
+              elif cur == "[Script]":
+                  if "workers.dev" in s:
+                      continue
+                  full_lines.append(s)
+                  lite_lines.append(s)
+                  stats["script"] += 1
+              elif cur == "[URL Rewrite]":
+                  full_lines.append(s)
+                  lite_lines.append(s)
+                  stats["url_rewrite"] += 1
+              elif cur == "[Map Local]":
+                  full_lines.append(s)
+                  lite_lines.append(s)
+                  stats["map_local"] += 1
+              elif cur == "[MITM]":
+                  full_lines.append(s)
+                  lite_lines.append(s)
+
+          with open("xiaoqi-nextin-full.sgmodule", "w", encoding="utf-8") as f:
+              f.write("\n".join(full_lines) + "\n")
+          with open("xiaoqi-nextin-lite.sgmodule", "w", encoding="utf-8") as f:
+              f.write("\n".join(lite_lines) + "\n")
+
+          print("Sync finished:", stats)
+          EOF
+
+      - name: Commit and push if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add xiaoqi-nextin-full.sgmodule xiaoqi-nextin-lite.sgmodule
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "chore: auto sync xiaoqi.sgmodule for Nextin"
+            git push
+          fi
