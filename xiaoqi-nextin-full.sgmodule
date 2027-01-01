@@ -1,5 +1,5 @@
 #!name=小七去广告 (Nextin兼容完整版)
-#!desc=自动同步自 SherryBX/XiaoQi-sgmodule 并清理不兼容语法 | 更新时间: 2026-12-31 17:13 CST
+#!desc=自动同步自 SherryBX/XiaoQi-sgmodule 并清理不兼容语法 | 更新时间: 2027-01-01 09:02 CST
 
 [Rule]
 DOMAIN,dns.weixin.qq.com,DIRECT
