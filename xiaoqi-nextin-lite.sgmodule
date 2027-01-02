@@ -1,5 +1,5 @@
 #!name=小七去广告 (Nextin纯重写轻量版)
-#!desc=自动同步自 SherryBX/XiaoQi-sgmodule (纯重写+脚本+MITM，省内存) | 更新时间: 2027-01-01 09:02 CST
+#!desc=自动同步自 SherryBX/XiaoQi-sgmodule (纯重写+脚本+MITM，省内存) | 更新时间: 2027-01-02 08:59 CST
 
 [URL Rewrite]
 ^https?:\/\/.+\.byteimg.com/tos-cn-i-1yzifmftcy\/(.+)-jpeg\.jpeg - reject
